@@ -1,3 +1,22 @@
+# Meetily for Nimi
+
+This fork adapts Meetily Community Edition from [Zackriya Solutions](https://github.com/Zackriya-Solutions/meetily/commit/2166bc6fe3ba585580f3f94b79cda7e7b91deb76). The source baseline is `2166bc6fe3ba585580f3f94b79cda7e7b91deb76`. Meetily's templates, rich text editor, historical library schema and MIT license come from the upstream project.
+
+## Develop the Nimi app
+
+Run commands from the repository root. Use Node 24.22.3 or a compatible Node 24 patch, pnpm 10.34.7, FFmpeg on PATH and a matching source Nimi Home with Developer Mode enabled. This development checkout resolves complete Nimi candidate tarballs through `pnpm-workspace.yaml`. The Windows binding matches the source Runtime. The package declarations in `package.json` identify the component versions.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Choose an existing registration when resuming a library. For non-interactive development, list registrations with `pnpm dev -- --list-registrations`, then pass the current selector with `pnpm dev -- --resume <selector>`. The supervised Electron window owns desktop recording and the SQLite library. Its host calls `services.ai.scenarioJobs.submit` with the `local-speech-transcribe` spec and observes the resulting Job. Summary text uses the configured `text-generate` scenario.
+
+`pnpm exec nimi-app check`, `pnpm exec nimi-app test`, `pnpm run build:electron` and `pnpm run build` cover the development scaffold, library migration, TypeScript and renderer build. Hosted Web source shares meeting review through Nimi Integration. The upstream release, Tauri setup and legacy Python backend below describe the source project. See [the Meetily introduction](NIMI_APP.md) for this fork's user workflow.
+
+## Upstream project
+
 <div align="center" style="border-bottom: none">
     <h1>
         <img src="docs/Meetily-6.png" style="border-radius: 10px;" />

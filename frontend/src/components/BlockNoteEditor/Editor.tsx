@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { forwardRef, useEffect, useImperativeHandle } from "react";
 import type { PartialBlock, Block } from "@blocknote/core";
 import { useCreateBlockNote } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
@@ -13,7 +13,9 @@ interface EditorProps {
   editable?: boolean;
 }
 
-export default function Editor({ initialContent, onChange, editable = true }: EditorProps) {
+export type EditorHandle = { getMarkdown(): Promise<string> };
+
+const Editor = forwardRef<EditorHandle, EditorProps>(function Editor({ initialContent, onChange, editable = true }, ref) {
   console.log('📝 EDITOR: Initializing BlockNote editor with blocks:', {
     hasContent: !!initialContent,
     blocksCount: initialContent?.length || 0,
@@ -25,6 +27,8 @@ export default function Editor({ initialContent, onChange, editable = true }: Ed
   });
 
   console.log('📝 EDITOR: BlockNote editor created successfully');
+
+  useImperativeHandle(ref, () => ({ getMarkdown: () => editor.blocksToMarkdownLossy(editor.document) }), [editor]);
 
   // Handle content changes
   useEffect(() => {
@@ -48,4 +52,6 @@ export default function Editor({ initialContent, onChange, editable = true }: Ed
   }, [editor, onChange]);
 
   return <BlockNoteView editor={editor} editable={editable} theme="light" />;
-}
+});
+
+export default Editor;

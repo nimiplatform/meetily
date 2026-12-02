@@ -1,0 +1,8 @@
+app_id: io.github.nimiplatform.meetily
+display_name: Meetily
+version: 0.5.0
+npm_package_name: meetily
+cargo_package_name: meetily-shell
+native_bundle_identifier: ai.nimi.apps.io.github.nimiplatform.meetily
+package_author: Zackriya Solutions
+identity_role: scaffold-generated-authoring-input

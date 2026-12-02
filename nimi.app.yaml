@@ -1,0 +1,68 @@
+app_id: io.github.nimiplatform.meetily
+public_slug: meetily
+display_name: Meetily
+version: 0.5.0
+manifest_role: submitted-input
+profile: standalone
+app_access:
+  - runtime.consume
+  - integration.provide
+  - integration.consume
+capability_contract_refs:
+  - audio.transcribe
+  - text.generate
+required_standardized_feature_refs: []
+local_development:
+  electron:
+    renderer_origin: http://127.0.0.1:3118
+    host_source_directory: src-electron
+  web:
+    origin: https://meetily.localhost:4483
+    redirect_uri: https://meetily.localhost:4483/
+    client_id: io.github.nimiplatform.meetily.web.dev
+    realm_environment_id: production
+    realm_url: https://realm.nimi.ai
+    official_web_url: https://nimi.ai
+    command: pnpm run dev:web-renderer
+    local:
+      origin: https://meetily-local.localhost:4484
+      redirect_uri: https://meetily-local.localhost:4484/
+      client_id: io.github.nimiplatform.meetily.web.local
+safety_profile:
+  intended_audience: general
+  content_descriptors: []
+  ai:
+    direct_interaction: true
+    interaction_notice: absent
+    risk_features: []
+    subject_notice: not-applicable
+    outputs:
+      - modality: text
+        exposure: exportable
+        publication_control: not-applicable
+        in_product_notice: absent
+        export_visible_marking: absent
+        machine_readable_marking: absent
+  data_practices:
+    publisher_direct_external_network: false
+    telemetry: []
+    third_party_account: none
+    user_content_sharing: none
+    commercial_features: []
+    sensitive_data_categories:
+      - health
+  high_impact_decision_uses:
+    - medical-diagnosis-treatment
+storage_policy:
+  kind: app-owned-os-storage
+  os_storage_disclosure:
+    - path_pattern: Electron host profile / Meetily
+      purpose: Meeting transcripts, summaries, personal notes and recordings
+      expected_size_band: Depends on recording length and meeting count
+metadata:
+  summary: Record meetings, revisit the transcript, and turn decisions into editable meeting notes.
+  author: Zackriya Solutions and Meetily contributors
+  icon: frontend/src-tauri/icons/icon_512x512.png
+  release_notes: README.md
+  homepage_url: https://github.com/nimiplatform/meetily
+  support_url: https://github.com/nimiplatform/meetily/issues

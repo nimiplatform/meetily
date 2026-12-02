@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef, forwardRef, useImperativeHandle } from 'react';
-import dynamic from 'next/dynamic';
+import Editor from '../BlockNoteEditor/Editor';
 import { Summary, SummaryDataResponse, SummaryFormat, BlockNoteBlock } from '@/types';
 import { AISummary } from './index';
 import { Block } from '@blocknote/core';
@@ -9,9 +9,6 @@ import { useCreateBlockNote } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/shadcn';
 import { blocksToMarkdownSafely } from '@/lib/blocknote-markdown';
 import "@blocknote/shadcn/style.css";
-
-// Dynamically import BlockNote Editor to avoid SSR issues
-const Editor = dynamic(() => import('../BlockNoteEditor/Editor'), { ssr: false });
 
 interface BlockNoteSummaryViewProps {
   summaryData: SummaryDataResponse | Summary | null;
@@ -86,37 +83,25 @@ export const BlockNoteSummaryView = forwardRef<BlockNoteSummaryViewRef, BlockNot
     initialContent: undefined
   });
 
-  // Parse markdown to blocks when format is markdown
+  // Only enable Markdown editing after the initial replacement. A timed
+  // grace period can discard the first real keystroke from the saved document.
+  const [editableMarkdown, setEditableMarkdown] = useState(false);
   useEffect(() => {
-    if (format === 'markdown' && data?.markdown && editor) {
-      const loadMarkdown = async () => {
-        try {
-          console.log('📝 Parsing markdown to BlockNote blocks...');
-          const blocks = await editor.tryParseMarkdownToBlocks(data.markdown);
-          editor.replaceBlocks(editor.document, blocks);
-          console.log('✅ Markdown parsed successfully');
-
-          // Delay to ensure editor has finished rendering before allowing onChange
-          setTimeout(() => {
-            isContentLoaded.current = true;
-          }, 100);
-        } catch (err) {
-          console.error('❌ Failed to parse markdown:', err);
-        }
-      };
-      loadMarkdown();
-    }
-  }, [format, data?.markdown, editor]);
-
-  // Set content loaded flag for blocknote format
-  useEffect(() => {
-    if (format === 'blocknote' && data?.summary_json) {
-      // Delay to ensure editor has finished rendering
-      setTimeout(() => {
+    let active = true;
+    isContentLoaded.current = format === 'blocknote';
+    setEditableMarkdown(false);
+    if (format === 'markdown' && data?.markdown) {
+      void editor.tryParseMarkdownToBlocks(data.markdown).then(blocks => {
+        if (!active) return;
+        editor.replaceBlocks(editor.document, blocks);
         isContentLoaded.current = true;
-      }, 100);
+        setEditableMarkdown(true);
+      }).catch(() => {
+        if (active) console.error('Meeting summary could not be opened for editing.');
+      });
     }
-  }, [format, data?.summary_json]);
+    return () => { active = false; };
+  }, [format, data?.markdown, editor]);
 
   const handleEditorChange = useCallback((blocks: Block[]) => {
     // Only set dirty flag if content has finished loading
@@ -259,7 +244,7 @@ export const BlockNoteSummaryView = forwardRef<BlockNoteSummaryViewRef, BlockNot
         <div className="w-full">
           <BlockNoteView
             editor={editor}
-            editable={true}
+            editable={editableMarkdown}
             onChange={() => {
               if (isContentLoaded.current) {
                 handleEditorChange(editor.document);

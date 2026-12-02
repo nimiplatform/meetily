@@ -1,0 +1,16 @@
+packages:
+  - .
+onlyBuiltDependencies:
+  - electron
+  - esbuild
+  - protobufjs
+overrides:
+  prosemirror-model: 1.25.3
+  prosemirror-state: 1.4.3
+  prosemirror-view: 1.41.3
+  prosemirror-transform: 1.10.4
+  prosemirror-tables: 1.8.1
+  "@nimiplatform/app-tools": file:.nimi/local/packages/nimiplatform-app-tools-0.16.0-rc.35.tgz
+  "@nimiplatform/kit": file:.nimi/local/packages/nimiplatform-kit-0.24.0-rc.30.tgz
+  "@nimiplatform/kit-protected-local-win32-x64": file:.nimi/local/packages/nimiplatform-kit-protected-local-win32-x64-0.24.0-rc.30.tgz
+  "@nimiplatform/sdk": file:.nimi/local/packages/nimiplatform-sdk-0.24.0-rc.17.tgz

@@ -77,3 +77,8 @@ experiments/
 target/
 
 frontend/src-tauri/binaries/
+/.nimi/local/
+/dist-electron/
+/dist-electron-package/
+/dist-web/
+/.vite/
