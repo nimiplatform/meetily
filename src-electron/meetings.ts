@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { constants, mkdirSync } from 'node:fs';
+import { copyFile, mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 export type Segment = { text: string; start: number; end: number };
@@ -33,13 +34,32 @@ export class MeetingLibrary {
       .all() as Meeting[];
   }
 
-  create(title: string) {
-    const id = randomUUID();
+  create(title: string, id = randomUUID()) {
     const now = new Date().toISOString();
     this.db
       .prepare('INSERT INTO meetings(id,title,created_at,updated_at) VALUES (?,?,?,?)')
       .run(id, title, now, now);
     return id;
+  }
+
+  async importRecording(source: string, segments: Segment[], signal: AbortSignal) {
+    signal.throwIfAborted();
+    const id = randomUUID();
+    const directory = path.join(this.directory, 'audio');
+    await mkdir(directory, { recursive: true });
+    const destination = path.join(directory, id);
+    await copyFile(source, destination, constants.COPYFILE_EXCL);
+    try {
+      signal.throwIfAborted();
+      this.transaction(() => {
+        this.create(path.parse(source).name, id);
+        this.insertSegments(id, segments, new Date().toISOString());
+      });
+      return id;
+    } catch (error) {
+      await rm(destination, { force: true });
+      throw error;
+    }
   }
 
   get(id: string) {
@@ -72,22 +92,18 @@ export class MeetingLibrary {
   saveSegments(id: string, segments: Segment[], replace = false) {
     this.transaction(() => {
       if (replace) this.db.prepare('DELETE FROM transcripts WHERE meeting_id=?').run(id);
-      const insert = this.db.prepare(
-        'INSERT INTO transcripts(id,meeting_id,transcript,timestamp,audio_start_time,audio_end_time,duration) VALUES (?,?,?,?,?,?,?)',
-      );
       const now = new Date().toISOString();
-      for (const segment of segments)
-        insert.run(
-          randomUUID(),
-          id,
-          segment.text,
-          now,
-          segment.start,
-          segment.end,
-          segment.end - segment.start,
-        );
+      this.insertSegments(id, segments, now);
       this.touch(id, now);
     });
+  }
+
+  private insertSegments(id: string, segments: Segment[], now: string) {
+    const insert = this.db.prepare(
+      'INSERT INTO transcripts(id,meeting_id,transcript,timestamp,audio_start_time,audio_end_time,duration) VALUES (?,?,?,?,?,?,?)',
+    );
+    for (const segment of segments)
+      insert.run(randomUUID(), id, segment.text, now, segment.start, segment.end, segment.end - segment.start);
   }
 
   saveNote(id: string, text: string, blocks: string | null) {

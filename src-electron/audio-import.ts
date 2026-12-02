@@ -1,6 +1,4 @@
 import { spawn } from 'node:child_process';
-import { copyFile, mkdir, rename, rm } from 'node:fs/promises';
-import path from 'node:path';
 import { dialog } from 'electron';
 import type { NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main';
 import { transcribe } from './meeting-ai.js';
@@ -134,26 +132,5 @@ export async function selectAudio(
   signal.throwIfAborted();
   if (!source) return { id: null };
   const rows = await transcribeFile(source, language, services, signal);
-  const label = path.parse(source).name;
-  const directory = path.join(library.directory, 'audio');
-  await mkdir(directory, { recursive: true });
-  const temporary = path.join(directory, crypto.randomUUID() + '.partial');
-  try {
-    await copyFile(source, temporary);
-    signal.throwIfAborted();
-    const id = library.create(label);
-    const destination = path.join(directory, id);
-    try {
-      await rename(temporary, destination);
-      signal.throwIfAborted();
-      library.saveSegments(id, rows);
-    } catch (error) {
-      await rm(destination, { force: true });
-      if (!signal.aborted) library.db.prepare('DELETE FROM meetings WHERE id=?').run(id);
-      throw error;
-    }
-    return { id };
-  } finally {
-    await rm(temporary, { force: true });
-  }
+  return { id: await library.importRecording(source, rows, signal) };
 }

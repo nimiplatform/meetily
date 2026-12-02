@@ -1,9 +1,25 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { MeetingLibrary } from '../src-electron/meetings.ts';
+
+test('a failed recording import rolls back the meeting and its copied audio', async () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'meetily-import-'));
+  const library = new MeetingLibrary(directory);
+  try {
+    const source = path.join(directory, 'review.wav');
+    writeFileSync(source, 'recording');
+    library.db.exec("CREATE TRIGGER fail_segment BEFORE INSERT ON transcripts BEGIN SELECT RAISE(ABORT, 'disk error'); END");
+    await assert.rejects(library.importRecording(source, [{ text: 'hello', start: 0, end: 1 }], new AbortController().signal), /disk error/);
+    assert.deepEqual(library.list(), []);
+    assert.deepEqual(readdirSync(path.join(directory, 'audio')), []);
+  } finally {
+    library.db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 test('a reopened meeting retains Unicode, transcript timing, notes and the edited summary', () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'meetily-test-'));
