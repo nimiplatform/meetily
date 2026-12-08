@@ -1,9 +1,4 @@
-@import '@nimiplatform/kit/ui/styles.css';
-@import '@nimiplatform/kit/ui/themes/light.css';
-@import '@nimiplatform/kit/ui/themes/nimi-accent.css';
 @import 'tailwindcss';
-
-@source "../node_modules/@nimiplatform/kit/dist/**/*.{js,mjs}";
 
 :root {
   color-scheme: light;
@@ -19,13 +14,13 @@ body,
 }
 
 body {
-  background: var(--nimi-surface-canvas);
-  color: var(--nimi-text-primary);
+  background: #fff;
+  color: #202522;
 }
 .room {
   display: grid;
   grid-template-columns: 245px minmax(0, 1fr);
-  height: calc(100% - 38px);
+  height: 100%;
   font-family: Inter, system-ui, sans-serif;
   color: #202522;
   background: #fff;
@@ -42,7 +37,7 @@ body {
 .room .brand,
 .room .actions,
 .room .check,
-.room button {
+.room button:where(:not(.summary-editor *)) {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -57,7 +52,7 @@ body {
   height: 33px;
   object-fit: contain;
 }
-.room button {
+.room button:where(:not(.summary-editor *)) {
   cursor: pointer;
   justify-content: center;
   padding: 8px 13px;
@@ -197,7 +192,44 @@ body {
   outline: 2px solid #247653;
   outline-offset: 2px;
 }
-@media (max-width: 760px) {
+.room .sidebar-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+}
+.room .shell-status {
+  display: flex;
+  align-items: center;
+}
+.room .model-settings {
+  max-width: 720px;
+}
+.room .model-slots {
+  display: grid;
+  gap: 16px;
+  margin: 20px 0;
+}
+.room .model-slot-card {
+  padding: 16px;
+  border: 1px solid #dce2df;
+  border-radius: 10px;
+  background: #f7f9f8;
+}
+.room .model-slot-card .actions {
+  margin: 12px 0 0;
+}
+.room .error button {
+  display: inline-flex;
+  margin: 0 8px 4px 0;
+}
+.room .error p {
+  margin: 0 0 8px;
+}
+.room nav button small {
+  white-space: nowrap;
+}
+@media (max-width: 800px) {
   .room {
     grid-template-columns: 155px minmax(0, 1fr);
   }
@@ -207,5 +239,8 @@ body {
   .room .pair {
     grid-template-columns: 1fr;
     gap: 0;
+  }
+  .room .brand {
+    font-size: 20px;
   }
 }

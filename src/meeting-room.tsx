@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppModelConfigSurface } from '@nimiplatform/kit/features/model-config';
-import type { NimiAppScope } from '@nimiplatform/kit/core/app-session';
+import {
+  getNimiShell,
+  openDesktopIntent,
+  type NimiAppScope,
+} from '@nimiplatform/app-shell/runtime';
+import { createNimiClientId } from '@nimiplatform/sdk/types';
 import { Mic, FileAudio, Settings2, Square, Pause, Play, Download } from 'lucide-react';
 import type { Block } from '@blocknote/core';
 import {
@@ -11,6 +15,8 @@ import type { Summary, SummaryDataResponse } from '../frontend/src/types';
 import Editor, { type EditorHandle } from '../frontend/src/components/BlockNoteEditor/Editor';
 import { createMeetingClient } from './workspace-client.js';
 import { startCapture } from './capture.js';
+
+const APP_ID = 'io.github.nimiplatform.meetily';
 
 type Row = { id: string; title: string; updated_at: string };
 type Detail = Row & {
@@ -29,17 +35,9 @@ const templates = Object.values(
 );
 const icon = new URL('../frontend/src-tauri/icons/icon_128x128.png', import.meta.url).href;
 const time = (s: number) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
-function download(name: string, body: string) {
-  const url = URL.createObjectURL(new Blob([body], { type: 'text/markdown;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
-export function MeetingRoom({ scope, web }: { scope: NimiAppScope | null; web: boolean }) {
-  const client = useMemo(() => (scope ? createMeetingClient(scope, web) : null), [scope, web]);
+export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
+  const client = useMemo(() => (scope ? createMeetingClient(scope) : null), [scope]);
   const [meetings, setMeetings] = useState<Row[]>([]),
     [detail, setDetail] = useState<Detail | null>(null);
   const [search, setSearch] = useState(''),
@@ -101,12 +99,11 @@ export function MeetingRoom({ scope, web }: { scope: NimiAppScope | null; web: b
     void list().catch(report);
   }, [client, list]);
   useEffect(() => {
-    if (!web)
-      void navigator.mediaDevices
-        .enumerateDevices()
-        .then((d) => setDevices(d.filter((x) => x.kind === 'audioinput')))
-        .catch(report);
-  }, [web]);
+    void navigator.mediaDevices
+      .enumerateDevices()
+      .then((d) => setDevices(d.filter((x) => x.kind === 'audioinput')))
+      .catch(report);
+  }, []);
   useEffect(
     () => () => {
       capture.current?.dispose();
@@ -171,9 +168,13 @@ export function MeetingRoom({ scope, web }: { scope: NimiAppScope | null; web: b
     await list();
   }
   async function exportText(format: 'txt' | 'md', text: string) {
-    if (!detail || !client) throw new Error('Connect to the meeting library.');
-    if (web) { download(detail.title + '.' + format, text); return; }
-    const result = await client.call<{saved:boolean}>('meetily.export', {id:detail.id,format,text});
+    if (!detail) return;
+    if (!client) throw new Error('Connect to the meeting library.');
+    const result = await client.call<{ saved: boolean }>('meetily.export', {
+      id: detail.id,
+      format,
+      text,
+    });
     if (result.saved) setNotice(format === 'md' ? 'Summary exported.' : 'Transcript exported.');
   }
   async function openRecording() {
@@ -192,6 +193,12 @@ export function MeetingRoom({ scope, web }: { scope: NimiAppScope | null; web: b
       if (!chunk.length) throw new Error('Recording ended unexpectedly.');
     }
     if (selected.current === id) setSource(URL.createObjectURL(new Blob(chunks)));
+  }
+  async function openHomeModelSettings() {
+    await openDesktopIntent({
+      requestId: createNimiClientId('desktop-open'),
+      intent: { kind: 'open-apps', appId: APP_ID, section: 'ai-models' },
+    });
   }
   const disabled = !client || !!busy;
   return (
@@ -241,22 +248,29 @@ export function MeetingRoom({ scope, web }: { scope: NimiAppScope | null; web: b
               </button>
             ))}
         </nav>
-        {!web && (
-          <button disabled={recording || !!busy} onClick={() => setConfig(!config)}>
+        <div className="sidebar-footer">
+          <button disabled={recording || !!busy} aria-pressed={config} onClick={() => setConfig(!config)}>
             <Settings2 size={16} /> AI models
           </button>
-        )}
+          <div className="shell-status">
+            <nimi-status-pill variant="compact" align="start" />
+          </div>
+        </div>
       </aside>
       <main>
         {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+          <div className="error" role="alert">
+            <p>{error}</p>
+            {!config && (
+              <button disabled={!scope || !!busy} onClick={() => setConfig(true)}>
+                Open AI models
+              </button>
+            )}
+          </div>
         )}
         {notice && <p role="status">{notice}</p>}
         {busy && <p role="status">{busy}…</p>}
-        {!web &&
-          client &&
+        {client &&
           (busy === 'Importing and transcribing audio' ||
             busy === 'Re-transcribing' ||
             busy === 'Generating summary') && (
@@ -275,121 +289,147 @@ export function MeetingRoom({ scope, web }: { scope: NimiAppScope | null; web: b
               Cancel operation
             </button>
           )}
-        {config && scope ? (
-          <section>
+        {config ? (
+          <section className="model-settings">
             <h1>AI models</h1>
             <p>
               Transcription requires an on-device model with timestamps. Summaries use the text
               model you select.
             </p>
-            <AppModelConfigSurface
-              scope={scope}
-              appId="io.github.nimiplatform.meetily"
-              language="en"
-              capabilityContracts={['audio.transcribe', 'text.generate']}
-            />
+            <div className="model-slots">
+              <div className="model-slot-card">
+                <div>
+                  <strong>Transcription Model</strong>
+                  <small>On-device speech recognition with word timestamps (local only).</small>
+                </div>
+                <div className="actions">
+                  <nimi-model-pill slot-id="transcribe" />
+                  <button
+                    type="button"
+                    onClick={() => getNimiShell()?.openModelDrawer('transcribe')}
+                  >
+                    Choose transcription model
+                  </button>
+                </div>
+              </div>
+              <div className="model-slot-card">
+                <div>
+                  <strong>Summary Model</strong>
+                  <small>Text generation model used for meeting notes and summaries.</small>
+                </div>
+                <div className="actions">
+                  <nimi-model-pill slot-id="summary" />
+                  <button
+                    type="button"
+                    onClick={() => getNimiShell()?.openModelDrawer('summary')}
+                  >
+                    Choose summary model
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div className="actions">
+              <button
+                type="button"
+                onClick={() => void openHomeModelSettings().catch(report)}
+              >
+                Open Nimi Home model settings
+              </button>
+            </div>
           </section>
         ) : !detail ? (
           <section className="welcome">
-            <h1>{web ? 'Meeting library' : 'Record a meeting'}</h1>
-            {web ? (
-              <p>
-                Open a meeting from the connected PC to review its transcript, notes and summary.
-              </p>
-            ) : (
-              <>
-                <label>
-                  Meeting name
-                  <input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Project sync"
-                  />
-                </label>
-                <div className="pair">
-                  <label>
-                    Microphone
-                    <select value={mic} onChange={(e) => setMic(e.target.value)}>
-                      <option value="">System default</option>
-                      {devices
-                        .filter((x) => x.deviceId && x.deviceId !== 'default')
-                        .map((d) => (
-                          <option key={d.deviceId} value={d.deviceId}>
-                            {d.label || 'Microphone'}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                  <label>
-                    Spoken language
-                    <input
-                      value={language}
-                      onChange={(e) => setLanguage(e.target.value)}
-                      placeholder="Auto, en, zh…"
-                    />
-                  </label>
-                </div>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={system}
-                    onChange={(e) => setSystem(e.target.checked)}
-                  />
-                  Include system audio
-                </label>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={saveAudio}
-                    onChange={(e) => setSaveAudio(e.target.checked)}
-                  />
-                  Save recording for playback
-                </label>
-                <p>
-                  Recording starts when you choose Record. Audio is transcribed on this PC using
-                  your local model.
-                </p>
-                <div className="actions">
-                  <button
-                    className="primary"
-                    disabled={disabled}
-                    onClick={() => void run('Starting recording', record)}
-                  >
-                    <Mic size={16} />
-                    Record
-                  </button>
-                  <button
-                    disabled={disabled}
-                    onClick={() =>
-                      void run('Importing and transcribing audio', async () => {
-                        const result = await client!.call<{ id: string | null }>('meetily.import', {
-                          language,
-                        });
-                        if (result.id) {
-                          await show(result.id);
-                          await list();
-                        }
-                      })
-                    }
-                  >
-                    <FileAudio size={16} />
-                    Import audio
-                  </button>
-                </div>
-                <button
-                  disabled={disabled}
-                  onClick={() =>
-                    void run('Importing library', async () => {
-                      const r = await client!.call<{ imported: number }>('meetily.library.import');
+            <h1>Record a meeting</h1>
+            <label>
+              Meeting name
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Project sync"
+              />
+            </label>
+            <div className="pair">
+              <label>
+                Microphone
+                <select value={mic} onChange={(e) => setMic(e.target.value)}>
+                  <option value="">System default</option>
+                  {devices
+                    .filter((x) => x.deviceId && x.deviceId !== 'default')
+                    .map((d) => (
+                      <option key={d.deviceId} value={d.deviceId}>
+                        {d.label || 'Microphone'}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label>
+                Spoken language
+                <input
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                  placeholder="Auto, en, zh…"
+                />
+              </label>
+            </div>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={system}
+                onChange={(e) => setSystem(e.target.checked)}
+              />
+              Include system audio
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={saveAudio}
+                onChange={(e) => setSaveAudio(e.target.checked)}
+              />
+              Save recording for playback
+            </label>
+            <p>
+              Recording starts when you choose Record. Audio is transcribed on this PC using
+              your local model.
+            </p>
+            <div className="actions">
+              <button
+                className="primary"
+                disabled={disabled}
+                onClick={() => void run('Starting recording', record)}
+              >
+                <Mic size={16} />
+                Record
+              </button>
+              <button
+                disabled={disabled}
+                onClick={() =>
+                  void run('Importing and transcribing audio', async () => {
+                    const result = await client!.call<{ id: string | null }>('meetily.import', {
+                      language,
+                    });
+                    if (result.id) {
+                      await show(result.id);
                       await list();
-                      setNotice('Imported ' + r.imported + ' meetings.');
-                    })
-                  }
-                >
-                  Import existing Meetily library
-                </button>
-              </>
-            )}
+                    }
+                  })
+                }
+              >
+                <FileAudio size={16} />
+                Import audio
+              </button>
+            </div>
+            <button
+              disabled={disabled}
+              onClick={() =>
+                void run('Importing library', async () => {
+                  const r = await client!.call<{ imported: number }>('meetily.library.import');
+                  await list();
+                  setNotice('Imported ' + r.imported + ' meetings.');
+                })
+              }
+            >
+              Import existing Meetily library
+            </button>
           </section>
         ) : (
           <section>
@@ -438,7 +478,7 @@ export function MeetingRoom({ scope, web }: { scope: NimiAppScope | null; web: b
             {tab === 'Transcript' && (
               <>
                 <div className="actions">
-                  {!web && !detail.hasRecording && !recording && (
+                  {!detail.hasRecording && !recording && (
                     <button
                       disabled={disabled}
                       onClick={() =>
@@ -451,7 +491,7 @@ export function MeetingRoom({ scope, web }: { scope: NimiAppScope | null; web: b
                       Attach existing recording
                     </button>
                   )}
-                  {!web && detail.hasRecording && !recording && (
+                  {detail.hasRecording && !recording && (
                     <>
                       <button
                         disabled={disabled}
@@ -501,12 +541,14 @@ export function MeetingRoom({ scope, web }: { scope: NimiAppScope | null; web: b
                   {detail.segments.length > 0 && (
                     <button
                       onClick={() =>
-                        void run('Exporting transcript', () => exportText(
-                          'txt',
-                          detail.segments
-                            .map((s) => (s.start == null ? '' : time(s.start) + '  ') + s.text)
-                            .join('\n')
-                        ))
+                        void run('Exporting transcript', () =>
+                          exportText(
+                            'txt',
+                            detail.segments
+                              .map((s) => (s.start == null ? '' : time(s.start) + '  ') + s.text)
+                              .join('\n'),
+                          ),
+                        )
                       }
                     >
                       <Download size={16} />
@@ -568,24 +610,27 @@ export function MeetingRoom({ scope, web }: { scope: NimiAppScope | null; web: b
                     placeholder="Optional"
                   />
                 </label>
-                <button
-                  className="primary"
-                  disabled={disabled || !detail.segments.length}
-                  onClick={() =>
-                    void run('Generating summary', async () => {
-                      const out = await client!.call<{ text: string }>('meetily.summary', {
-                        id: detail.id,
-                        template,
-                        language: summaryLanguage,
-                        prompt,
-                      });
-                      setSummaryDraft(out.text);
-                      await show(detail.id, false);
-                    })
-                  }
-                >
-                  Generate summary
-                </button>
+                <div className="actions">
+                  <button
+                    className="primary"
+                    disabled={disabled || !detail.segments.length}
+                    onClick={() =>
+                      void run('Generating summary', async () => {
+                        const out = await client!.call<{ text: string }>('meetily.summary', {
+                          id: detail.id,
+                          template,
+                          language: summaryLanguage,
+                          prompt,
+                        });
+                        setSummaryDraft(out.text);
+                        await show(detail.id, false);
+                      })
+                    }
+                  >
+                    Generate summary
+                  </button>
+                  <nimi-model-pill slot-id="summary" />
+                </div>
                 {detail.summaryData && (
                   <div aria-label="Meeting summary" className="summary-editor">
                     <BlockNoteSummaryView
@@ -599,7 +644,7 @@ export function MeetingRoom({ scope, web }: { scope: NimiAppScope | null; web: b
                         setSummaryDirty(true);
                       }}
                       onSave={async (value) => {
-                        await client!.call('meetily.summary.edit', {
+                        await client!.call('meetily.summary.edit-document', {
                           id: detail.id,
                           text: value.markdown ?? summaryDraft,
                           document: JSON.stringify(value),
@@ -613,7 +658,7 @@ export function MeetingRoom({ scope, web }: { scope: NimiAppScope | null; web: b
                         onClick={() =>
                           void run('Saving summary', async () => {
                             if (legacyDraft.current)
-                              await client!.call('meetily.summary.edit', {
+                              await client!.call('meetily.summary.edit-document', {
                                 id: detail.id,
                                 text: summaryDraft,
                                 document: JSON.stringify(legacyDraft.current),
@@ -635,7 +680,7 @@ export function MeetingRoom({ scope, web }: { scope: NimiAppScope | null; web: b
                               (await summaryEditor.current?.getMarkdown()) || summaryDraft;
                             if (!text.trim())
                               throw new Error('This summary contains no Markdown to export.');
-                            await exportText('md',text);
+                            await exportText('md', text);
                           })
                         }
                       >
