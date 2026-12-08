@@ -11,9 +11,9 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Choose an existing registration when resuming a library. For non-interactive development, list registrations with `pnpm dev -- --list-registrations`, then pass the current selector with `pnpm dev -- --resume <selector>`. The supervised Electron window owns desktop recording and the SQLite library. Its host calls `services.ai.scenarioJobs.submit` with the `local-speech-transcribe` spec and observes the resulting Job. Summary text uses the configured `text-generate` scenario.
+Choose an existing registration when resuming a library. For non-interactive development, list registrations with `pnpm dev -- --list-registrations`, then pass the current selector with `pnpm dev -- --resume <selector>`. The supervised Electron window owns desktop recording and the SQLite library. Its host uploads audio artifacts via `services.ai.artifacts.upload`, calls `services.ai.scenarioJobs.submit` with the `speech-transcribe` spec (`slotId: 'transcribe'`, `routePolicy: 'local-only'`), and observes the resulting Job. Summary text uses the `text-generate` scenario (`slotId: 'summary'`).
 
-`pnpm exec nimi-app check`, `pnpm exec nimi-app test`, `pnpm run build:electron` and `pnpm run build` cover the development scaffold, library migration, TypeScript and renderer build. Hosted Web source shares meeting review through Nimi Integration. The upstream release, Tauri setup and legacy Python backend below describe the source project. See [the Meetily introduction](NIMI_APP.md) for this fork's user workflow.
+`pnpm exec nimi-app check`, `pnpm exec nimi-app test`, `pnpm run build:electron` and `pnpm run build` cover the development manifest, library migration, TypeScript and renderer build. The upstream release, Tauri setup and legacy Python backend below describe the source project. See [the Meetily introduction](NIMI_APP.md) for this fork's user workflow.
 
 ## Upstream project
 

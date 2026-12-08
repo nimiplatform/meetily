@@ -1,33 +1,37 @@
+schema_version: 2
 app_id: io.github.nimiplatform.meetily
-public_slug: meetily
-display_name: Meetily
-version: 0.5.0
 manifest_role: submitted-input
 profile: standalone
+carriers:
+  - native
+locales:
+  en:
+    display_name: Meetily
+    summary: Record meetings on your PC, revisit the timestamped transcript, and turn discussions into editable meeting notes.
+  zh:
+    display_name: Meetily 会议笔记
+    summary: 在电脑上录制或导入会议录音，按时间点回听原话，并将讨论整理成可编辑的会议纪要。
+surface_tone: light
 app_access:
   - runtime.consume
-  - integration.provide
-  - integration.consume
-capability_contract_refs:
-  - audio.transcribe
-  - text.generate
-required_standardized_feature_refs: []
+ai_slots:
+  - slot_id: transcribe
+    capability_contract: audio.transcribe
+    label: Transcription Model
+    description: On-device speech recognition model with timestamps for meeting recordings.
+    required: true
+    local_only: true
+    allowed_routes:
+      - local
+  - slot_id: summary
+    capability_contract: text.generate
+    label: Summary Model
+    description: Text generation model used to write structured meeting notes and summaries.
+    required: true
 local_development:
   electron:
     renderer_origin: http://127.0.0.1:3118
     host_source_directory: src-electron
-  web:
-    origin: https://meetily.localhost:4483
-    redirect_uri: https://meetily.localhost:4483/
-    client_id: io.github.nimiplatform.meetily.web.dev
-    realm_environment_id: production
-    realm_url: https://realm.nimi.ai
-    official_web_url: https://nimi.ai
-    command: pnpm run dev:web-renderer
-    local:
-      origin: https://meetily-local.localhost:4484
-      redirect_uri: https://meetily-local.localhost:4484/
-      client_id: io.github.nimiplatform.meetily.web.local
 safety_profile:
   intended_audience: general
   content_descriptors: []
@@ -60,9 +64,65 @@ storage_policy:
       purpose: Meeting transcripts, summaries, personal notes and recordings
       expected_size_band: Depends on recording length and meeting count
 metadata:
-  summary: Record meetings, revisit the transcript, and turn decisions into editable meeting notes.
   author: Zackriya Solutions and Meetily contributors
   icon: frontend/src-tauri/icons/icon_512x512.png
   release_notes: README.md
   homepage_url: https://github.com/nimiplatform/meetily
   support_url: https://github.com/nimiplatform/meetily/issues
+  storefront:
+    schema_version: 2
+    default_locale: en
+    primary_genre: audio-music
+    secondary_genres: []
+    tag_ids: [audio, notes, local-first]
+    brand:
+      accent_color: '#225F48'
+      surface_tone: dark
+    locales:
+      en:
+        tagline: From meeting audio to decisions you can revisit
+        highlights:
+          - id: transcript
+            title: Find the words behind a decision
+            description: Read the transcript next to its timestamps and play back the recording from any chosen moment.
+            showcase_id: transcript
+          - id: actions
+            title: Keep the next steps together
+            description: Generate notes from the transcript and your chosen template, then review the decisions and action owners.
+            showcase_id: actions
+      zh:
+        tagline: 从会议录音找回原话，整理决定与待办
+        highlights:
+          - id: transcript
+            title: 找到作出决定的那句话
+            description: 对照时间点阅读逐字稿，在电脑上从选定片段回听原声。
+            showcase_id: transcript
+          - id: actions
+            title: 把后续任务写清楚
+            description: 按会议模板生成纪要，再核对关键决定、负责人和行动项。
+            showcase_id: actions
+    media:
+      capsule_wide:
+        default: assets/storefront/capsule.webp
+        alt: {en: A desktop microphone next to a green meeting notebook, zh: 桌面话筒和绿色会议笔记本}
+      hero_banner:
+        default: assets/storefront/hero.webp
+        alt: {en: A conference microphone and a notebook on a forest-green desk, zh: 深绿色桌面上的会议话筒和笔记本}
+        focal_point: {x: 0.76, y: 0.55}
+      showcase:
+        - id: transcript
+          kind: poster
+          default: assets/storefront/transcript.webp
+          target_carrier: desktop
+          is_fictional_sample: true
+          title: {en: Read the meeting transcript, zh: 阅读会议逐字稿}
+          caption: {en: A sample recording transcribed on the PC appears in the meeting library., zh: 电脑上转写的示例录音显示在会议资料库中。}
+          alt: {en: Meetily shows the timestamped discussion about a Friday design review., zh: Meetily 显示有关周五设计评审的带时间点逐字稿。}
+        - id: actions
+          kind: poster
+          default: assets/storefront/actions.webp
+          target_carrier: desktop
+          is_fictional_sample: true
+          title: {en: Review decisions and action items, zh: 核对会议决定和行动项}
+          caption: {en: A standard meeting template organizes the example discussion and identifies who will bring the notebook., zh: 标准会议模板将示例讨论整理成纪要，并注明谁负责携带笔记本。}
+          alt: {en: The generated design review notes list the meeting time and the action assigned to Alice., zh: 生成的设计评审纪要列出了会议时间和 Alice 的待办事项。}
