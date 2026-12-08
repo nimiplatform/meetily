@@ -3,6 +3,9 @@ import { observeRuntimeSpeechTranscribe } from '@nimiplatform/kit/features/gener
 import type { NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main';
 import type { Segment } from './meetings.js';
 
+const TRANSCRIBE_SLOT_ID = 'transcribe';
+const SUMMARY_SLOT_ID = 'summary';
+
 export async function transcribe(
   services: NimiElectronAppBusinessServices,
   bytes: Uint8Array,
@@ -11,22 +14,37 @@ export async function transcribe(
   signal: AbortSignal,
 ): Promise<Segment[]> {
   signal.throwIfAborted();
-  const submitted = await services.ai.scenarioJobs.submit({
-    type: 'local-speech-transcribe',
+  const { artifactId } = await services.ai.artifacts.upload({
     mimeType: 'audio/wav',
-    language,
-    timestamps: true,
-    prompt: '',
-    responseFormat: '',
-    audioSource: { type: 'bytes', bytes },
+    bytes,
   });
+  signal.throwIfAborted();
+  const submitted = await services.ai.scenarioJobs.submit(
+    {
+      type: 'speech-transcribe',
+      mimeType: 'audio/wav',
+      language,
+      timestamps: true,
+      prompt: '',
+      responseFormat: '',
+      inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId } }],
+    },
+    {
+      selection: { slotId: TRANSCRIBE_SLOT_ID },
+      routePolicy: 'local-only',
+    },
+  );
   const jobId = submitted.job.jobId;
   if (signal.aborted) {
     await services.ai.scenarioJobs.cancel(jobId, 'Meeting transcription stopped');
     signal.throwIfAborted();
   }
   const result = await observeRuntimeSpeechTranscribe({
-    runtime: { ai: createNimiLocalAppRuntimeScenarioJobClient(services.ai) },
+    runtime: {
+      ai: createNimiLocalAppRuntimeScenarioJobClient(services.ai, {
+        selection: { slotId: TRANSCRIBE_SLOT_ID },
+      }),
+    },
     jobId,
     signal,
     cancelSignal: signal,
@@ -70,7 +88,10 @@ export async function summarize(
           { role: 'user', text: content },
         ],
       },
-      { signal },
+      {
+        signal,
+        selection: { slotId: SUMMARY_SLOT_ID },
+      },
     );
     signal.throwIfAborted();
     if (result.output.type !== 'text-generate' || result.output.finishReason !== 'stop')

@@ -20,15 +20,6 @@ function seconds(value: unknown) {
   return value;
 }
 
-export const integrationId = 'io.github.nimiplatform.meetily.library.v1';
-export const remoteOperations = [
-  'meetily.list',
-  'meetily.get',
-  'meetily.note',
-  'meetily.rename',
-  'meetily.summary',
-  'meetily.summary.edit',
-] as const;
 export class Workspace {
   readonly controller = new AbortController();
   readonly library: MeetingLibrary;
@@ -101,7 +92,8 @@ export class Workspace {
         this.library.saveNote(id, stringValue(input.text, 500000), blocks);
         break;
       }
-      case 'meetily.summary.edit': {
+      case 'meetily.summary.edit':
+      case 'meetily.summary.edit-document': {
         const text = stringValue(input.text, 500000);
         if (input.document === undefined) {
           this.library.saveSummary(id, text);

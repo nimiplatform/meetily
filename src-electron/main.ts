@@ -22,14 +22,35 @@ try {
 
 const {
   createNimiElectronAppChromeHost,
-  createNimiElectronAppChromeWindowOptions,
   isAllowedElectronRendererUrl,
   registerNimiElectronAppAssetProtocolScheme,
   registerNimiElectronAppBridge,
 } = await import('@nimiplatform/kit/shell/electron/main');
 
-const { openWorkspace, remoteOperations } = await import('./workspace.js');
-const { provideMeetings } = await import('./provider.js');
+const { openWorkspace } = await import('./workspace.js');
+
+const DESKTOP_OPERATIONS = [
+  'meetily.list',
+  'meetily.get',
+  'meetily.note',
+  'meetily.rename',
+  'meetily.summary',
+  'meetily.summary.edit',
+  'meetily.summary.edit-document',
+  'meetily.create',
+  'meetily.import',
+  'meetily.import.cancel',
+  'meetily.library.import',
+  'meetily.attach',
+  'meetily.export',
+  'meetily.reveal',
+  'meetily.audio.append',
+  'meetily.audio.read',
+  'meetily.transcribe',
+  'meetily.retranscribe',
+  'meetily.cancel',
+] as const;
+
 let workspace: Promise<Workspace> | undefined;
 let lifetime: AbortController | undefined;
 function closeWorkspace() {
@@ -39,7 +60,7 @@ function closeWorkspace() {
 }
 
 const APP_ID = 'io.github.nimiplatform.meetily';
-const NATIVE_BUNDLE_IDENTIFIER = "ai.nimi.apps.io.github.nimiplatform.meetily";
+const NATIVE_BUNDLE_IDENTIFIER = 'ai.nimi.apps.io.github.nimiplatform.meetily';
 const IS_PRODUCTION_BUNDLE = typeof __NIMI_ELECTRON_PRODUCTION__ !== 'undefined'
   && __NIMI_ELECTRON_PRODUCTION__;
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
@@ -55,15 +76,19 @@ const allowedRendererUrls = [rendererUrl];
 let resettingRenderer = false;
 let quitting = false;
 
-app.setName("Meetily");
+app.setName('Meetily');
 if (process.platform === 'win32') {
   app.setAppUserModelId(IS_PRODUCTION_BUNDLE ? NATIVE_BUNDLE_IDENTIFIER : `ai.nimi.dev.apps.${APP_ID}`);
 }
 const chromeHost = createNimiElectronAppChromeHost({
-  metadata: { name: "Meetily", version: "0.5.0" },
-  allowedRendererUrls, app,
-  appCommands: [{ id: 'app.nimi-account', menu: 'file', labels: { en: 'Nimi account', zh: 'Nimi 账号' } }],
-  menu: { buildFromTemplate: template => Menu.buildFromTemplate(template as Electron.MenuItemConstructorOptions[]), setApplicationMenu: menu => Menu.setApplicationMenu(menu as Electron.Menu | null) },
+  metadata: { name: 'Meetily', version: '0.5.0' },
+  titleBarStyle: 'native',
+  allowedRendererUrls,
+  app,
+  menu: {
+    buildFromTemplate: template => Menu.buildFromTemplate(template as Electron.MenuItemConstructorOptions[]),
+    setApplicationMenu: menu => Menu.setApplicationMenu(menu as Electron.Menu | null),
+  },
 });
 registerNimiElectronAppAssetProtocolScheme(protocol);
 
@@ -72,31 +97,36 @@ void app.whenReady().then(async () => {
   session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
     if (!request.userGesture || !request.frame || !isAllowedElectronRendererUrl(request.frame.url, allowedRendererUrls)) { callback({}); return; }
     try {
-      const choice = await dialog.showMessageBox({type: 'question', title: 'Record system audio', message: 'Include sound playing on this computer in this meeting recording?', buttons: ['Cancel','Include system audio'], defaultId:0, cancelId:0});
+      const choice = await dialog.showMessageBox({
+        type: 'question',
+        title: 'Record system audio',
+        message: 'Include sound playing on this computer in this meeting recording?',
+        buttons: ['Cancel', 'Include system audio'],
+        defaultId: 0,
+        cancelId: 0,
+      });
       if (choice.response !== 1) { callback({}); return; }
-      const sources = await desktopCapturer.getSources({types:['screen'],thumbnailSize:{width:0,height:0}});
+      const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
       if (!sources[0]) { callback({}); return; }
-      callback({video:sources[0],audio:'loopback'});
+      callback({ video: sources[0], audio: 'loopback' });
     } catch { callback({}); }
-  }, {useSystemPicker:true});
+  }, { useSystemPicker: true });
   registerNimiElectronAppBridge({
     chromeHost,
     appId: APP_ID,
     allowedRendererUrls,
     assetMediaPlatform: { protocol, webRequest: session.defaultSession.webRequest, webContents },
     ipcMain,
-    appCommandHandlers: Object.fromEntries([...remoteOperations,'meetily.create','meetily.import','meetily.import.cancel','meetily.library.import','meetily.attach','meetily.export','meetily.reveal','meetily.audio.append',
-      'meetily.audio.read','meetily.transcribe','meetily.retranscribe','meetily.cancel'].map(command =>
-      [command, async ({payload}: NimiElectronCommandHandlerInput) => {
+    appCommandHandlers: Object.fromEntries(DESKTOP_OPERATIONS.map(command => [
+      command,
+      async ({ payload }: NimiElectronCommandHandlerInput) => {
         if (!workspace) throw new Error('Connect to Nimi to open your meeting library.');
-        return (await workspace).run(command,payload);
-      }])),
+        return (await workspace).run(command, payload);
+      },
+    ])),
     onSessionReady: services => {
       lifetime = new AbortController();
-      workspace = openWorkspace(services,lifetime.signal);
-      void workspace.then(w => provideMeetings(services.integration,w)).catch(error => {
-        if (!lifetime?.signal.aborted) console.warn('Meetily PC integration:', error?.reasonCode ?? error?.message);
-      });
+      workspace = openWorkspace(services, lifetime.signal);
     },
     onSessionInvalidated: () => { closeWorkspace(); resetAccountScopedRenderer(); },
   });
@@ -127,12 +157,11 @@ function resetAccountScopedRenderer(): void {
 
 async function createMainWindow(): Promise<void> {
   const window = new BrowserWindow({
-    ...createNimiElectronAppChromeWindowOptions(),
     width: 1180,
     height: 780,
     minWidth: 360,
     minHeight: 560,
-    title: "Meetily",
+    title: 'Meetily',
     icon: windowIcon,
     autoHideMenuBar: true,
     webPreferences: {
