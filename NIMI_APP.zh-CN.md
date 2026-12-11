@@ -4,7 +4,7 @@
 
 ## 第一次使用
 
-1. 打开 **AI models** 或点击侧边栏中的模型胶囊。为 **Transcription Model** 选择支持时间戳的本机模型，为 **Summary Model** 选择用于生成会议纪要的文本模型。
+1. 点击窗口侧边的 Nimi 按钮，选择支持时间戳的本机转写模型。需要生成纪要时，再选择文本模型。
 2. 选择 **New meeting**，输入会议名称并选择麦克风。需要录下电脑播放的声音时勾选 **Include system audio**，再在系统提示中确认。请让与会者知晓本次录音。
 3. 点击 **Record** 开始，可随时暂停和继续。**Stop** 会保存录音并等待最后一段转写。**Save recording for playback** 决定是否保留音频供回放。
 4. 已有录音时，先在电脑上安装 FFmpeg，再选择 **Import audio** 导入。在 **Meeting history** 打开会议后，点击 **Play recording** 和时间戳即可回听。**Re-transcribe** 在新结果完成后替换逐字稿。

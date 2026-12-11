@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  getNimiShell,
-  openDesktopIntent,
-  type NimiAppScope,
-} from '@nimiplatform/app-shell/runtime';
-import { createNimiClientId } from '@nimiplatform/sdk/types';
-import { Mic, FileAudio, Settings2, Square, Pause, Play, Download } from 'lucide-react';
+import type { NimiAppScope } from '@nimiplatform/app-shell';
+import { Mic, FileAudio, Square, Pause, Play, Download } from 'lucide-react';
 import type { Block } from '@blocknote/core';
 import {
   BlockNoteSummaryView,
@@ -15,8 +10,6 @@ import type { Summary, SummaryDataResponse } from '../frontend/src/types';
 import Editor, { type EditorHandle } from '../frontend/src/components/BlockNoteEditor/Editor';
 import { createMeetingClient } from './workspace-client.js';
 import { startCapture } from './capture.js';
-
-const APP_ID = 'io.github.nimiplatform.meetily';
 
 type Row = { id: string; title: string; updated_at: string };
 type Detail = Row & {
@@ -45,8 +38,7 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState('');
-  const [config, setConfig] = useState(false),
-    [tab, setTab] = useState<'Transcript' | 'Summary' | 'Notes'>('Transcript');
+  const [tab, setTab] = useState<'Transcript' | 'Summary' | 'Notes'>('Transcript');
   const [template, setTemplate] = useState('Standard Meeting Notes'),
     [language, setLanguage] = useState(''),
     [summaryLanguage, setSummaryLanguage] = useState(''),
@@ -194,12 +186,6 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
     }
     if (selected.current === id) setSource(URL.createObjectURL(new Blob(chunks)));
   }
-  async function openHomeModelSettings() {
-    await openDesktopIntent({
-      requestId: createNimiClientId('desktop-open'),
-      intent: { kind: 'open-apps', appId: APP_ID, section: 'ai-models' },
-    });
-  }
   const disabled = !client || !!busy;
   return (
     <div className="room">
@@ -214,7 +200,6 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
             selected.current = null;
             request.current++;
             setDetail(null);
-            setConfig(false);
             setSource('');
           }}
         >
@@ -238,7 +223,6 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
                 aria-current={detail?.id === m.id ? 'page' : undefined}
                 onClick={() =>
                   void run('Opening meeting', async () => {
-                    setConfig(false);
                     await show(m.id);
                   })
                 }
@@ -248,26 +232,9 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
               </button>
             ))}
         </nav>
-        <div className="sidebar-footer">
-          <button disabled={recording || !!busy} aria-pressed={config} onClick={() => setConfig(!config)}>
-            <Settings2 size={16} /> AI models
-          </button>
-          <div className="shell-status">
-            <nimi-status-pill variant="compact" align="start" />
-          </div>
-        </div>
       </aside>
       <main>
-        {error && (
-          <div className="error" role="alert">
-            <p>{error}</p>
-            {!config && (
-              <button disabled={!scope || !!busy} onClick={() => setConfig(true)}>
-                Open AI models
-              </button>
-            )}
-          </div>
-        )}
+        {error && <p className="error" role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
         {busy && <p role="status">{busy}…</p>}
         {client &&
@@ -289,55 +256,7 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
               Cancel operation
             </button>
           )}
-        {config ? (
-          <section className="model-settings">
-            <h1>AI models</h1>
-            <p>
-              Transcription requires an on-device model with timestamps. Summaries use the text
-              model you select.
-            </p>
-            <div className="model-slots">
-              <div className="model-slot-card">
-                <div>
-                  <strong>Transcription Model</strong>
-                  <small>On-device speech recognition with word timestamps (local only).</small>
-                </div>
-                <div className="actions">
-                  <nimi-model-pill slot-id="transcribe" />
-                  <button
-                    type="button"
-                    onClick={() => getNimiShell()?.openModelDrawer('transcribe')}
-                  >
-                    Choose transcription model
-                  </button>
-                </div>
-              </div>
-              <div className="model-slot-card">
-                <div>
-                  <strong>Summary Model</strong>
-                  <small>Text generation model used for meeting notes and summaries.</small>
-                </div>
-                <div className="actions">
-                  <nimi-model-pill slot-id="summary" />
-                  <button
-                    type="button"
-                    onClick={() => getNimiShell()?.openModelDrawer('summary')}
-                  >
-                    Choose summary model
-                  </button>
-                </div>
-              </div>
-            </div>
-            <div className="actions">
-              <button
-                type="button"
-                onClick={() => void openHomeModelSettings().catch(report)}
-              >
-                Open Nimi Home model settings
-              </button>
-            </div>
-          </section>
-        ) : !detail ? (
+        {!detail ? (
           <section className="welcome">
             <h1>Record a meeting</h1>
             <label>
@@ -388,8 +307,8 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
               Save recording for playback
             </label>
             <p>
-              Recording starts when you choose Record. Audio is transcribed on this PC using
-              your local model.
+              Tell participants before recording. Transcription stays on this PC and requires
+              a local model with timestamps.
             </p>
             <div className="actions">
               <button
@@ -629,7 +548,6 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
                   >
                     Generate summary
                   </button>
-                  <nimi-model-pill slot-id="summary" />
                 </div>
                 {detail.summaryData && (
                   <div aria-label="Meeting summary" className="summary-editor">
