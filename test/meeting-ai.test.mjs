@@ -31,7 +31,7 @@ test('transcribe uploads audio and submits local-only speech-transcribe on the t
   const services = {
     ai: {
       artifacts: {
-        async upload(input) {
+        async uploadStream(input) {
           uploads.push(input);
           return { artifactId: 'audio-artifact-1' };
         },

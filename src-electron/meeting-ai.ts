@@ -14,9 +14,10 @@ export async function transcribe(
   signal: AbortSignal,
 ): Promise<Segment[]> {
   signal.throwIfAborted();
-  const { artifactId } = await services.ai.artifacts.upload({
+  const { artifactId } = await services.ai.artifacts.uploadStream({
     mimeType: 'audio/wav',
-    bytes,
+    body: bytes,
+    signal,
   });
   signal.throwIfAborted();
   const submitted = await services.ai.scenarioJobs.submit(
