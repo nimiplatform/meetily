@@ -95,19 +95,25 @@ registerNimiElectronAppAssetProtocolScheme(protocol);
 void app.whenReady().then(async () => {
   if (process.platform === 'darwin' && !IS_PRODUCTION_BUNDLE && windowIcon) app.dock?.setIcon(windowIcon);
   session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
-    if (!request.userGesture || !request.frame || !isAllowedElectronRendererUrl(request.frame.url, allowedRendererUrls)) { callback({}); return; }
+    const signal = lifetime?.signal;
+    if (!signal || signal.aborted || !request.userGesture || !request.audioRequested
+      || !request.frame || request.frame.parent || !isAllowedElectronRendererUrl(request.frame.url, allowedRendererUrls)) {
+      callback({});
+      return;
+    }
     try {
       const choice = await dialog.showMessageBox({
         type: 'question',
         title: 'Record system audio',
         message: 'Include sound playing on this computer in this meeting recording?',
+        detail: 'Meetily uses only the audio. Screen video is discarded immediately.',
         buttons: ['Cancel', 'Include system audio'],
         defaultId: 0,
         cancelId: 0,
       });
-      if (choice.response !== 1) { callback({}); return; }
+      if (signal.aborted || choice.response !== 1) { callback({}); return; }
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
-      if (!sources[0]) { callback({}); return; }
+      if (signal.aborted || !sources[0]) { callback({}); return; }
       callback({ video: sources[0], audio: 'loopback' });
     } catch { callback({}); }
   }, { useSystemPicker: true });

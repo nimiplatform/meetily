@@ -5,7 +5,7 @@ Record a meeting on your PC, read what was said alongside the recording, and tur
 ## First meeting
 
 1. Use the Nimi button at the edge of the window to choose a local transcription model with timestamps. For summaries, select a text model there too.
-2. Choose **New meeting**, enter a name, and select a microphone. Enable **Include system audio** to record sound playing on the computer. The system asks you to confirm. Participants should know that the meeting is being recorded.
+2. Choose **New meeting**, enter a name, and select a microphone. Enable **Include system audio** to record sound playing on the computer. The system asks you to confirm. Meetily uses the audio and immediately releases the screen video. Participants should know that the meeting is being recorded.
 3. Choose **Record**. You can pause and resume. **Stop** finishes saving the recording and waits for the last transcription results. **Save recording for playback** controls whether the mixed audio is kept.
 4. To use an existing file, install FFmpeg on your PC and choose **Import audio**. Open the meeting from **Meeting history**. Choose **Play recording** and then a timestamp to listen from that point. **Re-transcribe** replaces the transcript after the new result is ready.
 5. Open **Summary**, choose a meeting template, and generate notes. You can edit the result and export Markdown. Use **Notes** for your own writing and choose **Save notes** before leaving.

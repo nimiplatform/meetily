@@ -16,7 +16,9 @@ export async function startCapture(
   saveAudio: boolean,
   changed: () => void,
   report: (message: string) => void,
+  signal: AbortSignal,
 ) {
+  signal.throwIfAborted();
   const tracks: MediaStreamTrack[] = [];
   const context = new AudioContext();
   let recorder: MediaRecorder | undefined;
@@ -29,9 +31,21 @@ export async function startCapture(
   const sources: MediaStreamAudioSourceNode[] = [];
   const destination = context.createMediaStreamDestination();
   let worklet: AudioWorkletNode | undefined;
+  let flushed: (() => void) | undefined;
   function stopTracks() {
-    tracks.forEach((track) => track.stop());
+    for (const track of tracks.splice(0)) track.stop();
   }
+  function dispose() {
+    failed = true;
+    stopTracks();
+    flushed?.();
+    if (recorder) {
+      recorder.ondataavailable = null;
+      if (recorder.state !== 'inactive') recorder.stop();
+    }
+    if (context.state !== 'closed') void context.close();
+  }
+  signal.addEventListener('abort', dispose, { once: true });
   const reportFailure = (error: unknown) => {
     failed = true;
     report(error instanceof Error ? error.message : String(error));
@@ -42,8 +56,11 @@ export async function startCapture(
       ? await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
       : null;
     if (display) {
-      tracks.push(...display.getTracks());
-      if (!display.getAudioTracks().length)
+      // The display picker requires video, but the meeting uses audio only.
+      for (const track of display.getVideoTracks()) track.stop();
+      tracks.push(...display.getAudioTracks());
+      signal.throwIfAborted();
+      if (!tracks.length)
         throw new Error(
           'No system audio was shared. Select an audio source or record microphone only.',
         );
@@ -53,6 +70,7 @@ export async function startCapture(
       video: false,
     });
     tracks.push(...mic.getTracks());
+    signal.throwIfAborted();
     const mix = context.createDynamicsCompressor();
     for (const stream of [mic, display].filter((s): s is MediaStream => !!s)) {
       const source = context.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
@@ -61,6 +79,7 @@ export async function startCapture(
     }
     mix.connect(destination);
     await context.audioWorklet.addModule(new URL('./meeting-worklet.js', import.meta.url).href);
+    signal.throwIfAborted();
     worklet = new AudioWorkletNode(context, 'meeting-pcm', {
       channelCount: 1,
       channelCountMode: 'explicit',
@@ -71,13 +90,13 @@ export async function startCapture(
     worklet.connect(mute);
     mute.connect(context.destination);
     const id = await createMeeting();
-    let flushed!: () => void;
+    signal.throwIfAborted();
     const flush = new Promise<void>((resolve) => {
       flushed = resolve;
     });
     worklet.port.onmessage = (event) => {
       if (event.data === 'flushed') {
-        flushed();
+        flushed?.();
         return;
       }
       const pcm: Float32Array = event.data;
@@ -120,6 +139,7 @@ export async function startCapture(
               Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767),
               true,
             );
+          signal.throwIfAborted();
           await client.call('meetily.transcribe', { id, start, language, bytes: base64(bytes) });
           changed();
         })
@@ -132,6 +152,7 @@ export async function startCapture(
         writes = writes
           .then(async () => {
             const data = base64(new Uint8Array(await event.data.arrayBuffer()));
+            signal.throwIfAborted();
             const result = await client.call<{ offset: number }>('meetily.audio.append', {
               id,
               offset: fileOffset,
@@ -144,6 +165,7 @@ export async function startCapture(
       recorder.start(1000);
     }
     await context.resume();
+    signal.throwIfAborted();
     let stopped: Promise<void> | undefined;
     return {
       pause() {
@@ -168,21 +190,18 @@ export async function startCapture(
                 })
               : Promise.resolve();
           await Promise.all([ended, flush]);
+          signal.throwIfAborted();
           await context.close();
           await Promise.all([writes, recognition]);
-          changed();
-        })());
-      },
-      dispose() {
-        failed = true;
-        if (recorder && recorder.state !== 'inactive') recorder.stop();
-        stopTracks();
-        if (context.state !== 'closed') void context.close();
+          if (!signal.aborted) changed();
+        })().finally(() => signal.removeEventListener('abort', dispose)));
       },
     };
   } catch (error) {
-    stopTracks();
-    if (context.state !== 'closed') await context.close();
+    signal.removeEventListener('abort', dispose);
+    // A device prompt can resolve after the meeting was closed.
+    if (signal.aborted) stopTracks();
+    else dispose();
     throw error;
   }
 }

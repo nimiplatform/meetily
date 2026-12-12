@@ -51,6 +51,7 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
     [paused, setPaused] = useState(false),
     [source, setSource] = useState('');
   const capture = useRef<Awaited<ReturnType<typeof startCapture>> | null>(null),
+    recordingSession = useRef<AbortController | null>(null),
     player = useRef<HTMLAudioElement>(null);
   const [summaryDirty, setSummaryDirty] = useState(false);
   const noteEditor = useRef<EditorHandle>(null);
@@ -98,7 +99,7 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
   }, []);
   useEffect(
     () => () => {
-      capture.current?.dispose();
+      recordingSession.current?.abort();
       capture.current = null;
     },
     [scope?.viewKey],
@@ -122,7 +123,8 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
     }
   }
   async function record() {
-    if (!client) return;
+    if (!client || !scope) return;
+    recordingSession.current = new AbortController();
     let id: string;
     const create = async () => {
       const result = await client.call<{ id: string }>('meetily.create', {
@@ -144,6 +146,7 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
         if (selected.current === id) void show(id, false).catch(report);
       },
       setError,
+      AbortSignal.any([scope.signal, recordingSession.current.signal]),
     );
     setRecording(true);
     setPaused(false);
@@ -153,6 +156,7 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
     try {
       await capture.current.stop();
     } finally {
+      recordingSession.current = null;
       capture.current = null;
       setRecording(false);
       setPaused(false);
