@@ -1,6 +1,55 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { summarize, transcribe } from '../src-electron/meeting-ai.ts';
+import { requireMeetingModel, runMeetingAction } from '../src/meeting-model.ts';
+
+test('the cancellable operation starts only after its model check, while Record starts immediately', async () => {
+  const events = [];
+  const status = (label) => events.push(label);
+  const { promise, resolve } = Promise.withResolvers();
+  const shell = {
+    scope: { signal: new AbortController().signal, client: { aiConfig: { get: () => promise } } },
+  };
+  const running = runMeetingAction('Generating summary', async () => { events.push('submit'); }, status, {
+    shell, slotId: 'summary',
+  });
+  assert.deepEqual(events, ['Checking summary model']);
+  resolve({ effectiveSelections: [{ capabilityContract: 'text.generate', state: 'ready' }] });
+  await running;
+  assert.deepEqual(events, ['Checking summary model', 'Generating summary', 'submit', '']);
+
+  const recording = runMeetingAction('Starting recording', async () => { events.push('capture'); }, status);
+  assert.equal(events.at(-1), 'capture');
+  await recording;
+});
+
+test('missing meeting models open only the requested task and require explicit retry', async () => {
+  const opened = [];
+  const slots = { transcribe: 'cloud', summary: 'unset' };
+  const shell = {
+    scope: {
+      signal: new AbortController().signal,
+      client: { aiConfig: { get: async ({ slotId }) => ({
+        effectiveSelections: slots[slotId] === 'unset' ? [] : [{
+          capabilityContract: slotId === 'transcribe' ? 'audio.transcribe' : 'text.generate',
+          state: 'ready',
+          resource: { oneofKind: slots[slotId] },
+        }],
+      }) } },
+    },
+    openCenter: (target) => opened.push(target),
+  };
+  await assert.rejects(requireMeetingModel(shell, 'transcribe'), /local model/);
+  slots.transcribe = 'local';
+  await requireMeetingModel(shell, 'transcribe');
+  await assert.rejects(requireMeetingModel(shell, 'summary'), /text model/);
+  slots.summary = 'cloud';
+  await requireMeetingModel(shell, 'summary');
+  assert.deepEqual(opened, [
+    { section: 'models', slotId: 'transcribe' },
+    { section: 'models', slotId: 'summary' },
+  ]);
+});
 
 test('transcribe uploads audio and submits local-only speech-transcribe on the transcribe slot', async () => {
   const uploads = [];

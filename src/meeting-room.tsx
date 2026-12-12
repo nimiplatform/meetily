@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { NimiAppScope } from '@nimiplatform/app-shell';
+import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getNimiShell, type NimiAppScope } from '@nimiplatform/app-shell';
+import { runMeetingAction, type MeetingSlot } from './meeting-model.js';
 import { Mic, FileAudio, Square, Pause, Play, Download } from 'lucide-react';
 import type { Block } from '@blocknote/core';
 import {
@@ -110,17 +111,11 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
     },
     [source],
   );
-  async function run(label: string, action: () => Promise<void>) {
+  function run(label: string, action: () => Promise<void>, slotId?: MeetingSlot) {
     setError('');
     setNotice('');
-    setBusy(label);
-    try {
-      await action();
-    } catch (cause) {
-      report(cause);
-    } finally {
-      setBusy('');
-    }
+    const model = slotId ? { shell: getNimiShell(), slotId } : undefined;
+    return runMeetingAction(label, action, setBusy, model).catch(report);
   }
   async function record() {
     if (!client || !scope) return;
@@ -312,7 +307,8 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
             </label>
             <p>
               Tell participants before recording. Transcription stays on this PC and requires
-              a local model with timestamps.
+              a local model with timestamps.{' '}
+              {createElement('nimi-model-pill', { 'slot-id': 'transcribe' })}
             </p>
             <div className="actions">
               <button
@@ -334,7 +330,7 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
                       await show(result.id);
                       await list();
                     }
-                  })
+                  }, 'transcribe')
                 }
               >
                 <FileAudio size={16} />
@@ -438,7 +434,7 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
                           void run('Re-transcribing', async () => {
                             await client!.call('meetily.retranscribe', { id: detail.id, language });
                             await show(detail.id, false);
-                          })
+                          }, 'transcribe')
                         }
                       >
                         Re-transcribe
@@ -547,7 +543,7 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
                         });
                         setSummaryDraft(out.text);
                         await show(detail.id, false);
-                      })
+                      }, 'summary')
                     }
                   >
                     Generate summary
