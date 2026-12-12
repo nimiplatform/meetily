@@ -4,16 +4,18 @@ This fork adapts Meetily Community Edition from [Zackriya Solutions](https://git
 
 ## Develop the Nimi app
 
-Run commands from the repository root. Use Node 24.22.3 or a compatible Node 24 patch, pnpm 10.34.7, FFmpeg on PATH and a matching source Nimi Home with Developer Mode enabled. This development checkout resolves complete Nimi candidate tarballs through `pnpm-workspace.yaml`. The Windows binding matches the source Runtime. The package declarations in `package.json` identify the component versions.
+Use the Node and pnpm versions in `package.json`. Install FFmpeg on PATH, sign in to Nimi Home and enable Developer Mode. Run these commands from the repository root.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Choose an existing registration when resuming a library. For non-interactive development, list registrations with `pnpm dev -- --list-registrations`, then pass the current selector with `pnpm dev -- --resume <selector>`. The supervised Electron window owns desktop recording and the SQLite library. Its host uploads audio artifacts via `services.ai.artifacts.upload`, calls `services.ai.scenarioJobs.submit` with the `speech-transcribe` spec (`slotId: 'transcribe'`, `routePolicy: 'local-only'`), and observes the resulting Job. Summary text uses the `text-generate` scenario (`slotId: 'summary'`).
+To reopen a library, list the registrations with `pnpm exec nimi-app dev --list-registrations` and resume the matching one with `pnpm exec nimi-app dev --shell electron --resume <selector>`. The supervised Electron app owns recording and the SQLite library.
 
-`pnpm exec nimi-app check`, `pnpm exec nimi-app test`, `pnpm run build:electron` and `pnpm run build` cover the development manifest, library migration, TypeScript and renderer build. The upstream release, Tauri setup and legacy Python backend below describe the source project. See [the Meetily introduction](NIMI_APP.md) for this fork's user workflow.
+Use the Nimi button at the edge of the window to select a local transcription model and a summary model. The host streams recordings through `artifacts.uploadStream` and submits a local-only transcription job. Summary generation uses the selected text model.
+
+Run `pnpm exec nimi-app check --production`, `pnpm run typecheck`, `pnpm run test:app`, `pnpm run build:electron` and `pnpm run build` from this directory. See [Meetily for Nimi](NIMI_APP.md) for recording and import. The Tauri and Python instructions below describe the upstream project.
 
 ## Upstream project
 
