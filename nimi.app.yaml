@@ -66,7 +66,7 @@ storage_policy:
 metadata:
   author: Zackriya Solutions and Meetily contributors
   icon: frontend/src-tauri/icons/icon_512x512.png
-  release_notes: README.md
+  release_notes: NIMI_RELEASE_NOTES.md
   homepage_url: https://github.com/nimiplatform/meetily
   support_url: https://github.com/nimiplatform/meetily/issues
   storefront:
