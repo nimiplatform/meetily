@@ -1,54 +1,92 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { NIMI_CONNECTION_REQUIRED_REASON_CODE } from '@nimiplatform/app-shell';
 import { summarize, transcribe } from '../src-electron/meeting-ai.ts';
 import { requireMeetingModel, runMeetingAction } from '../src/meeting-model.ts';
 
 test('the cancellable operation starts only after its model check, while Record starts immediately', async () => {
   const events = [];
+  const calls = [];
   const status = (label) => events.push(label);
   const { promise, resolve } = Promise.withResolvers();
-  const shell = {
-    scope: { signal: new AbortController().signal, client: { aiConfig: { get: () => promise } } },
+  const requireRuntime = (options) => {
+    calls.push(options);
+    return promise;
   };
   const running = runMeetingAction('Generating summary', async () => { events.push('submit'); }, status, {
-    shell, slotId: 'summary',
+    slotId: 'summary',
+    requireRuntime,
   });
   assert.deepEqual(events, ['Checking summary model']);
-  resolve({ effectiveSelections: [{ capabilityContract: 'text.generate', state: 'ready' }] });
-  await running;
+  assert.deepEqual(calls, [{ feature: 'Meeting summary', action: 'ai', slotId: 'summary' }]);
+  resolve({ ok: true, scope: { signal: new AbortController().signal } });
+  assert.equal(await running, true);
   assert.deepEqual(events, ['Checking summary model', 'Generating summary', 'submit', '']);
 
   const recording = runMeetingAction('Starting recording', async () => { events.push('capture'); }, status);
   assert.equal(events.at(-1), 'capture');
-  await recording;
+  assert.equal(await recording, true);
 });
 
-test('missing meeting models open only the requested task and require explicit retry', async () => {
-  const opened = [];
-  const slots = { transcribe: 'cloud', summary: 'unset' };
-  const shell = {
-    scope: {
-      signal: new AbortController().signal,
-      client: { aiConfig: { get: async ({ slotId }) => ({
-        effectiveSelections: slots[slotId] === 'unset' ? [] : [{
-          capabilityContract: slotId === 'transcribe' ? 'audio.transcribe' : 'text.generate',
-          state: 'ready',
-          resource: { oneofKind: slots[slotId] },
-        }],
-      }) } },
-    },
-    openCenter: (target) => opened.push(target),
+test('missing or blocked meeting models cancel cleanly when prompted and require explicit retry', async () => {
+  const requests = [];
+  const slots = { transcribe: 'slot-blocked', summary: 'slot-unconfigured' };
+  const requireRuntime = async (options) => {
+    requests.push(options);
+    const state = slots[options.slotId];
+    if (state === 'ready') return { ok: true, scope: { signal: new AbortController().signal } };
+    return {
+      ok: false,
+      reason: state,
+      reasonCode: NIMI_CONNECTION_REQUIRED_REASON_CODE,
+      prompted: true,
+      slotId: options.slotId,
+    };
   };
-  await assert.rejects(requireMeetingModel(shell, 'transcribe'), /local model/);
-  slots.transcribe = 'local';
-  await requireMeetingModel(shell, 'transcribe');
-  await assert.rejects(requireMeetingModel(shell, 'summary'), /text model/);
-  slots.summary = 'cloud';
-  await requireMeetingModel(shell, 'summary');
-  assert.deepEqual(opened, [
-    { section: 'models', slotId: 'transcribe' },
-    { section: 'models', slotId: 'summary' },
+  const executed = [];
+  const statuses = [];
+  assert.equal(
+    await runMeetingAction(
+      'Re-transcribing',
+      async () => { executed.push('transcribe'); },
+      (label) => statuses.push(label),
+      { slotId: 'transcribe', requireRuntime },
+    ),
+    false,
+  );
+  assert.deepEqual(executed, []);
+  assert.equal(statuses.at(-1), '');
+  slots.transcribe = 'ready';
+  assert.equal(await requireMeetingModel('transcribe', requireRuntime), true);
+
+  assert.equal(
+    await runMeetingAction(
+      'Generating summary',
+      async () => { executed.push('summary'); },
+      (label) => statuses.push(label),
+      { slotId: 'summary', requireRuntime },
+    ),
+    false,
+  );
+  assert.deepEqual(executed, []);
+  slots.summary = 'ready';
+  assert.equal(await requireMeetingModel('summary', requireRuntime), true);
+  assert.deepEqual(requests.map((entry) => ({ feature: entry.feature, action: entry.action, slotId: entry.slotId })), [
+    { feature: 'Audio transcription', action: 'ai', slotId: 'transcribe' },
+    { feature: 'Audio transcription', action: 'ai', slotId: 'transcribe' },
+    { feature: 'Meeting summary', action: 'ai', slotId: 'summary' },
+    { feature: 'Meeting summary', action: 'ai', slotId: 'summary' },
   ]);
+
+  const unprompted = async ({ slotId }) => ({
+    ok: false,
+    reason: 'shell-unavailable',
+    reasonCode: NIMI_CONNECTION_REQUIRED_REASON_CODE,
+    prompted: false,
+    slotId,
+  });
+  await assert.rejects(requireMeetingModel('transcribe', unprompted), /local model/);
+  await assert.rejects(requireMeetingModel('summary', unprompted), /text model/);
 });
 
 test('transcribe uploads audio and submits local-only speech-transcribe on the transcribe slot', async () => {

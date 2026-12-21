@@ -32,15 +32,23 @@ export async function startCapture(
   const destination = context.createMediaStreamDestination();
   let worklet: AudioWorkletNode | undefined;
   let flushed: (() => void) | undefined;
+  let recorderStopped: (() => void) | undefined;
   function stopTracks() {
     for (const track of tracks.splice(0)) track.stop();
   }
   function dispose() {
     failed = true;
+    for (const source of sources.splice(0)) source.disconnect();
+    if (worklet) {
+      worklet.port.onmessage = null;
+      worklet.disconnect();
+    }
     stopTracks();
     flushed?.();
+    recorderStopped?.();
     if (recorder) {
       recorder.ondataavailable = null;
+      recorder.onstop = null;
       if (recorder.state !== 'inactive') recorder.stop();
     }
     if (context.state !== 'closed') void context.close();
@@ -48,7 +56,7 @@ export async function startCapture(
   signal.addEventListener('abort', dispose, { once: true });
   const reportFailure = (error: unknown) => {
     failed = true;
-    report(error instanceof Error ? error.message : String(error));
+    if (!signal.aborted) report(error instanceof Error ? error.message : String(error));
   };
   try {
     // Request system capture during the user's Record gesture.
@@ -179,12 +187,13 @@ export async function startCapture(
       },
       stop() {
         return (stopped ??= (async () => {
-          sources.forEach((source) => source.disconnect());
+          for (const source of sources.splice(0)) source.disconnect();
           stopTracks();
           worklet!.port.postMessage('flush');
           const ended =
             recorder && recorder.state !== 'inactive'
               ? new Promise<void>((resolve) => {
+                  recorderStopped = resolve;
                   recorder!.onstop = () => resolve();
                   recorder!.stop();
                 })

@@ -1,43 +1,52 @@
-import type { NimiShellElement } from '@nimiplatform/app-shell';
+import {
+  isNimiConnectionRequiredResult,
+  requireNimiRuntime,
+  type NimiRequireRuntimeOptions,
+  type NimiRequireRuntimeResult,
+} from '@nimiplatform/app-shell';
 
 export type MeetingSlot = 'transcribe' | 'summary';
-type MeetingShell = Pick<NimiShellElement, 'scope' | 'openCenter'> | null;
+export type MeetingRuntimeGuard = (
+  options?: NimiRequireRuntimeOptions,
+) => Promise<NimiRequireRuntimeResult>;
 
 export async function runMeetingAction(
   label: string,
   action: () => Promise<void>,
   setBusy: (status: string) => void,
-  model?: { shell: MeetingShell; slotId: MeetingSlot },
-) {
+  model?: { slotId: MeetingSlot; requireRuntime?: MeetingRuntimeGuard },
+): Promise<boolean> {
   try {
     if (model) {
-      setBusy(model.slotId === 'summary' ? 'Checking summary model' : 'Checking transcription model');
-      await requireMeetingModel(model.shell, model.slotId);
+      setBusy(
+        model.slotId === 'summary' ? 'Checking summary model' : 'Checking transcription model',
+      );
+      const ready = await requireMeetingModel(
+        model.slotId,
+        model.requireRuntime ?? requireNimiRuntime,
+      );
+      if (!ready) return false;
     }
     // Only the operation label enables cancellation in the meeting room.
     setBusy(label);
     await action();
+    return true;
   } finally {
     setBusy('');
   }
 }
 
 export async function requireMeetingModel(
-  shell: MeetingShell,
   slotId: MeetingSlot,
-): Promise<void> {
-  if (!shell?.scope) throw new Error('Connect to the meeting library.');
-  const { scope } = shell;
-  const snapshot = await scope.client.aiConfig.get({ slotId });
-  scope.signal.throwIfAborted();
-  const capability = slotId === 'transcribe' ? 'audio.transcribe' : 'text.generate';
-  const selected = snapshot.effectiveSelections.find((item) => item.capabilityContract === capability);
-  if (
-    selected?.state === 'ready' &&
-    (slotId === 'summary' || selected.resource?.oneofKind === 'local')
-  ) return;
-
-  shell.openCenter({ section: 'models', slotId });
+  guard: MeetingRuntimeGuard = requireNimiRuntime,
+): Promise<boolean> {
+  const result = await guard({
+    feature: slotId === 'summary' ? 'Meeting summary' : 'Audio transcription',
+    action: 'ai',
+    slotId,
+  });
+  if (result.ok) return true;
+  if (isNimiConnectionRequiredResult(result) && result.prompted) return false;
   throw new Error(
     slotId === 'transcribe'
       ? 'Transcription did not start. Choose a local model with timestamps and try again.'

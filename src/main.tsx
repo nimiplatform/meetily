@@ -13,9 +13,18 @@ function initDesktopShell() {
     (document.head ?? document.documentElement).appendChild(script);
   }
   ensureNimiShellMounted(document);
-  window.addEventListener('pagehide', () => getNimiShell()?.session?.dispose(), { once: true });
 }
 
 initDesktopShell();
 const dispose = mountMeetily();
-if (import.meta.hot) import.meta.hot.dispose(dispose);
+const onPageHide = () => {
+  dispose();
+  getNimiShell()?.session?.dispose();
+};
+window.addEventListener('pagehide', onPageHide, { once: true });
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    window.removeEventListener('pagehide', onPageHide);
+    dispose();
+  });
+}

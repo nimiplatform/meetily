@@ -55,6 +55,7 @@ let workspace: Promise<Workspace> | undefined;
 let lifetime: AbortController | undefined;
 function closeWorkspace() {
   lifetime?.abort();
+  lifetime = undefined;
   void workspace?.then(w => w.close(), () => {});
   workspace = undefined;
 }
@@ -111,9 +112,9 @@ void app.whenReady().then(async () => {
         defaultId: 0,
         cancelId: 0,
       });
-      if (signal.aborted || choice.response !== 1) { callback({}); return; }
+      if (quitting || signal.aborted || choice.response !== 1 || request.frame.isDestroyed()) { callback({}); return; }
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
-      if (signal.aborted || !sources[0]) { callback({}); return; }
+      if (quitting || signal.aborted || request.frame.isDestroyed() || !sources[0]) { callback({}); return; }
       callback({ video: sources[0], audio: 'loopback' });
     } catch { callback({}); }
   }, { useSystemPicker: true });
@@ -178,6 +179,11 @@ async function createMainWindow(): Promise<void> {
     },
   });
   chromeHost.bindWindow(window);
+  window.on('closed', () => {
+    if (!resettingRenderer && BrowserWindow.getAllWindows().length === 0) {
+      void workspace?.then(w => w.cancelPending(), () => {});
+    }
+  });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => {
     if (!isAllowedElectronRendererUrl(url, allowedRendererUrls)) event.preventDefault();

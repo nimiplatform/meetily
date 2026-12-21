@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -72,6 +72,65 @@ test('import reads historical meeting rows without copying credentials or replac
     library.rename(row.id, '已编辑');
     assert.equal(importLibrary(library, filename).imported, 0);
     assert.equal(library.get(row.id).title, '已编辑');
+  } finally {
+    library.db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('synthetic WAV recording, timestamped transcript playback data, and notes/summary edits work without AI', async () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'meetily-synthetic-audio-'));
+  const library = new MeetingLibrary(directory);
+  try {
+    const pcm = Buffer.alloc(16000 * 2); // 1 second of 16 kHz mono 16-bit PCM silence
+    const wav = Buffer.alloc(44 + pcm.length);
+    wav.write('RIFF', 0);
+    wav.writeUInt32LE(36 + pcm.length, 4);
+    wav.write('WAVEfmt ', 8);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(16000, 24);
+    wav.writeUInt32LE(32000, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write('data', 36);
+    wav.writeUInt32LE(pcm.length, 40);
+    pcm.copy(wav, 44);
+
+    const source = path.join(directory, 'synthetic-review.wav');
+    writeFileSync(source, wav);
+    const id = await library.importRecording(
+      source,
+      [
+        { text: 'Design review kickoff.', start: 0.0, end: 0.5 },
+        { text: 'Alice will bring the notebook.', start: 0.5, end: 1.0 },
+      ],
+      new AbortController().signal,
+    );
+
+    const storedAudio = readFileSync(path.join(directory, 'audio', id));
+    assert.deepEqual(storedAudio, wav);
+
+    library.saveNote(id, 'Manual note without AI', JSON.stringify([{ type: 'paragraph', content: 'Manual note without AI' }]));
+    library.saveSummary(id, '## Manual Summary\n- Confirmed offline edit.', {
+      markdown: '## Manual Summary\n- Confirmed offline edit.',
+      summary_json: [{ type: 'paragraph', content: 'Confirmed offline edit.' }],
+    });
+    library.rename(id, 'Synthetic Review (Edited)');
+
+    const meeting = library.get(id);
+    assert.equal(meeting.title, 'Synthetic Review (Edited)');
+    assert.deepEqual(
+      meeting.segments.map((s) => ({ ...s })),
+      [
+        { text: 'Design review kickoff.', start: 0.0, end: 0.5 },
+        { text: 'Alice will bring the notebook.', start: 0.5, end: 1.0 },
+      ],
+    );
+    assert.equal(meeting.notes, 'Manual note without AI');
+    assert.equal(meeting.summary, '## Manual Summary\n- Confirmed offline edit.');
+    assert.equal(meeting.summaryData?.summary_json?.[0]?.content, 'Confirmed offline edit.');
   } finally {
     library.db.close();
     rmSync(directory, { recursive: true, force: true });

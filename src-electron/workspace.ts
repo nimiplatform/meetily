@@ -3,6 +3,7 @@ import { chooseRecording, selectAudio, transcribeFile } from './audio-import.js'
 import { appendFileSync, existsSync, openSync, closeSync, readSync, statSync } from 'node:fs';
 import { copyFile, link, mkdir, rm, writeFile } from 'node:fs/promises';
 import { app, dialog, shell } from 'electron';
+import { isNimiStorageNotFoundError } from '@nimiplatform/sdk/app';
 import { importLibrary } from './import-library.js';
 import type { NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main';
 import { MeetingLibrary } from './meetings.js';
@@ -31,7 +32,12 @@ export class Workspace {
     this.library = library;
   }
 
+  cancelPending() {
+    for (const controller of this.pending.values()) controller.abort();
+  }
+
   close() {
+    this.cancelPending();
     this.controller.abort();
     this.library.db.close();
   }
@@ -227,12 +233,7 @@ export async function openWorkspace(
   try {
     namespace = (await services.storage.readJson(key)).value;
   } catch (error) {
-    if (!(
-      error &&
-      typeof error === 'object' &&
-      'reasonCode' in error &&
-      ['APP_STORAGE_ENTRY_NOT_FOUND', 'not-found'].includes(String(error.reasonCode))
-    ))
+    if (!isNimiStorageNotFoundError(error))
       throw error;
   }
   if (namespace == null) {

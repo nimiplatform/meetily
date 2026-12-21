@@ -1,5 +1,5 @@
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getNimiShell, type NimiAppScope } from '@nimiplatform/app-shell';
+import type { NimiAppScope } from '@nimiplatform/app-shell';
 import { runMeetingAction, type MeetingSlot } from './meeting-model.js';
 import { Mic, FileAudio, Square, Pause, Play, Download } from 'lucide-react';
 import type { Block } from '@blocknote/core';
@@ -98,13 +98,20 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
       .then((d) => setDevices(d.filter((x) => x.kind === 'audioinput')))
       .catch(report);
   }, []);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const stopActiveCapture = () => {
       recordingSession.current?.abort();
+      recordingSession.current = null;
       capture.current = null;
-    },
-    [scope?.viewKey],
-  );
+    };
+    window.addEventListener('pagehide', stopActiveCapture);
+    window.addEventListener('beforeunload', stopActiveCapture);
+    return () => {
+      window.removeEventListener('pagehide', stopActiveCapture);
+      window.removeEventListener('beforeunload', stopActiveCapture);
+      stopActiveCapture();
+    };
+  }, [scope?.viewKey]);
   useEffect(
     () => () => {
       if (source) URL.revokeObjectURL(source);
@@ -114,12 +121,14 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
   function run(label: string, action: () => Promise<void>, slotId?: MeetingSlot) {
     setError('');
     setNotice('');
-    const model = slotId ? { shell: getNimiShell(), slotId } : undefined;
+    const model = slotId ? { slotId } : undefined;
     return runMeetingAction(label, action, setBusy, model).catch(report);
   }
   async function record() {
     if (!client || !scope) return;
-    recordingSession.current = new AbortController();
+    recordingSession.current?.abort();
+    const session = new AbortController();
+    recordingSession.current = session;
     let id: string;
     const create = async () => {
       const result = await client.call<{ id: string }>('meetily.create', {
@@ -130,21 +139,26 @@ export function MeetingRoom({ scope }: { scope: NimiAppScope | null }) {
       await list();
       return id;
     };
-    capture.current = await startCapture(
-      client,
-      create,
-      mic,
-      system,
-      language,
-      saveAudio,
-      () => {
-        if (selected.current === id) void show(id, false).catch(report);
-      },
-      setError,
-      AbortSignal.any([scope.signal, recordingSession.current.signal]),
-    );
-    setRecording(true);
-    setPaused(false);
+    try {
+      capture.current = await startCapture(
+        client,
+        create,
+        mic,
+        system,
+        language,
+        saveAudio,
+        () => {
+          if (selected.current === id) void show(id, false).catch(report);
+        },
+        setError,
+        AbortSignal.any([scope.signal, session.signal]),
+      );
+      setRecording(true);
+      setPaused(false);
+    } catch (error) {
+      if (recordingSession.current === session) recordingSession.current = null;
+      throw error;
+    }
   }
   async function stop() {
     if (!capture.current) return;
