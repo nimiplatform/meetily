@@ -1,3 +1,8 @@
+# Meetily 0.5.1 for Nimi
+
+- Open the meeting library and check audio devices once your session connects.
+- End capture and close the previous transcript when access ends or you switch accounts.
+
 # Meetily 0.5.0 for Nimi
 
 - Record a meeting on your PC or import an audio file with FFmpeg installed.
