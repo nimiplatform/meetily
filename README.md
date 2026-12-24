@@ -1,3 +1,9 @@
+> **Independent Nimi adaptation** of [Zackriya-Solutions/meetily](https://github.com/Zackriya-Solutions/meetily)
+>
+> Nimi maintains this unofficial fork. No upstream endorsement is implied. [Report issues with this version to Nimi](https://github.com/nimiplatform/meetily/issues).
+>
+> Upstream maintainers are welcome to take over the integration. We honor requests to remove it even when the license allows continued use. [Adaptation policy](https://github.com/nimiplatform/nimi/blob/main/OPEN_SOURCE_ADAPTATIONS.md) · [ecosystem@nimi.ai](mailto:ecosystem@nimi.ai)
+
 # Meetily for Nimi
 
 This fork adapts Meetily Community Edition from [Zackriya Solutions](https://github.com/Zackriya-Solutions/meetily/commit/2166bc6fe3ba585580f3f94b79cda7e7b91deb76). The source baseline is `2166bc6fe3ba585580f3f94b79cda7e7b91deb76`. Meetily's templates, rich text editor, historical library schema and MIT license come from the upstream project.
